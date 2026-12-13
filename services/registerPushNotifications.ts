@@ -5,17 +5,22 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 import { api } from "./api";
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+if (Platform.OS !== "web") {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+    }),
+  });
+}
 
 export async function dangKyPushToken(thongTinId: number) {
   try {
+    if (Platform.OS === "web") {
+      return null;
+    }
     // 1. Kiểm tra thiết bị thật
     if (!Device.isDevice) {
       console.log("Push Notification cần thiết bị thật.");

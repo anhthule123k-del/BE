@@ -42,7 +42,7 @@ desktop.ini
 .env*.local
 
 # Private Firebase configuration
-google-services.json
+# google-services.json
 GoogleService-Info.plist
 
 # Firebase Admin private keys

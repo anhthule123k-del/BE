@@ -87,19 +87,31 @@ export default function CaiDatThoiGian() {
     useState<Buoi | null>(null);
 
   useEffect(() => {
-    taiThietLap();
-  }, []);
+    let active = true;
 
-  async function taiThietLap() {
-    try {
-      const data = await layThoiGianUong();
-      setThoiGian(data);
-    } catch (error) {
-      Alert.alert("Lỗi", "Không thể tải thiết lập giờ uống.");
-    } finally {
-      setDangTai(false);
-    }
-  }
+    const load = async () => {
+      try {
+        const data = await layThoiGianUong();
+        if (active) {
+          setThoiGian(data);
+        }
+      } catch {
+        if (active) {
+          Alert.alert("Lỗi", "Không thể tải thiết lập giờ uống.");
+        }
+      } finally {
+        if (active) {
+          setDangTai(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function moChonGio(buoi: Buoi) {
     setBuoiDangChon(buoi);
@@ -127,7 +139,7 @@ export default function CaiDatThoiGian() {
         "Đã lưu thành công 💚",
         "Thiết lập giờ uống thuốc của bạn đã được cập nhật."
       );
-    } catch (error) {
+    } catch {
       Alert.alert("Lỗi", "Không thể lưu thiết lập.");
     }
   }
@@ -152,7 +164,7 @@ export default function CaiDatThoiGian() {
                 "Đã khôi phục",
                 "Các khung giờ đã trở về mặc định."
               );
-            } catch (error) {
+            } catch {
               Alert.alert(
                 "Lỗi",
                 "Không thể khôi phục giờ mặc định."

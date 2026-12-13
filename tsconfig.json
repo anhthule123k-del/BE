@@ -11,6 +11,6 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts",
-    "declarations.d.ts"   // thêm dòng này
+    "declarations.d.ts"
   ]
 }

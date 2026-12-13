@@ -13,17 +13,21 @@ import {
   View,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import * as ExpoCamera from "expo-camera";
-// Ép kiểu để xử lý trường hợp TypeScript chưa nhận export CameraView
-const CameraView: any = (ExpoCamera as any).CameraView;
+import { CameraView } from "expo-camera";
 import * as FileSystem from "expo-file-system/legacy";
-import { api, THONG_TIN_ID } from "../../services/api";
-import { xinQuyenThongBao, datLichNhacThuoc, huyLichTheoTenVaGio } from "../../services/notifications";
+import { api } from "../../services/api";
+import { useAuth } from "../../services/auth";
+import {
+  xinQuyenThongBao,
+  datLichNhacThuoc,
+  huyLichTheoTenVaGio,
+} from "../../services/notifications";
 import {
   layThoiGianUong,
   THOI_GIAN_MAC_DINH,
   ThoiGianUong,
 } from "../../services/thoiGianUong";
+import { docVanBan } from "../../services/speech";
 
 type Medicine = {
   id: string;
@@ -87,6 +91,10 @@ function goiYGio(
 }
 
 export default function ThemThuoc() {
+  const { benhNhanDangChon, vaiTro } = useAuth();
+  const thongTinId = benhNhanDangChon?.THONGTIN_ID;
+  const laBenhNhan = vaiTro === "BENH_NHAN";
+
   const [danhSachThuoc, setDanhSachThuoc] = useState<Medicine[]>([]);
   const [dangLuu, setDangLuu] = useState(false);
   const [dangQuet, setDangQuet] = useState(false);
@@ -220,29 +228,46 @@ export default function ThemThuoc() {
       let mimeType = "image/jpeg";
 
       if (source === "camera") {
-        // Bộ quét tài liệu native (Android ML Kit / iOS VisionKit)
-        if (!CameraView.isDocumentScannerAvailable) {
-          Alert.alert(
-            "Không hỗ trợ",
-            "Thiết bị hiện không hỗ trợ bộ quét tài liệu native. Bạn có thể chọn ảnh từ thư viện."
-          );
-          return;
+        // Ưu tiên bộ quét tài liệu native (Android ML Kit / iOS VisionKit), fallback sang camera thường
+        if (CameraView?.isDocumentScannerAvailable) {
+          const result = await CameraView.scanDocumentAsync({
+            requestPdf: false,
+          });
+
+          if (!result || !result.pages || result.pages.length === 0) {
+            return;
+          }
+
+          imageUri = result.pages[0];
+        } else {
+          const permission =
+            await ImagePicker.requestCameraPermissionsAsync();
+
+          if (!permission.granted) {
+            Alert.alert(
+              "Quyền camera",
+              "Bạn cần cấp quyền camera để chụp ảnh đơn thuốc."
+            );
+            return;
+          }
+
+          const result = await ImagePicker.launchCameraAsync({
+            mediaTypes: ["images"],
+            quality: 0.7,
+          });
+
+          if (result.canceled || !result.assets?.[0]?.uri) {
+            return;
+          }
+
+          imageUri = result.assets[0].uri;
+          mimeType = result.assets[0].mimeType || "image/jpeg";
         }
-
-        const result = await CameraView.scanDocumentAsync({
-          requestPdf: false,
-        });
-
-        if (!result || !result.pages || result.pages.length === 0) {
-          return;
-        }
-
-        imageUri = result.pages[0];
       } else {
         const result = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ["images"],
           base64: false,
-          quality: 1,
+          quality: 0.7,
         });
 
         if (result.canceled) return;
@@ -286,10 +311,16 @@ export default function ThemThuoc() {
     try {
       setDangQuet(true);
 
-      const imageBase64 = await FileSystem.readAsStringAsync(
-        anhXemTruoc,
-        { encoding: FileSystem.EncodingType.Base64 }
-      );
+      let imageBase64 = "";
+
+      if (anhXemTruoc.startsWith("data:")) {
+        imageBase64 = anhXemTruoc.replace(/^data:image\/\w+;base64,/, "");
+      } else {
+        imageBase64 = await FileSystem.readAsStringAsync(
+          anhXemTruoc,
+          { encoding: FileSystem.EncodingType.Base64 }
+        );
+      }
 
       if (!imageBase64) {
         throw new Error("Không đọc được dữ liệu ảnh.");
@@ -370,7 +401,7 @@ export default function ThemThuoc() {
 
       Alert.alert(
         "Quét đơn thuốc thành công 🎉",
-        `Đã nhận diện ${danhSachMoi.length} thuốc.\\n\\nBạn hãy kiểm tra tên thuốc, liều từng giờ, số lần uống/ngày và giờ uống trước khi lưu.`
+        `Đã nhận diện ${danhSachMoi.length} thuốc.\n\nBạn hãy kiểm tra tên thuốc, liều dùng, số lần uống/ngày và giờ uống trước khi lưu.`
       );
     } catch (error: any) {
       console.log("Lỗi OCR:", error);
@@ -385,6 +416,21 @@ export default function ThemThuoc() {
 
   // ================= LƯU TẤT CẢ =================
   const handleSaveAll = async () => {
+    if (!thongTinId) {
+      Alert.alert(
+        "Chưa chọn hồ sơ",
+        "Vui lòng chọn hồ sơ bệnh nhân trước khi lưu thuốc.",
+        [
+          {
+            text: "Chọn hồ sơ",
+            onPress: () => router.push("/chon-benh-nhan" as any),
+          },
+          { text: "Đóng", style: "cancel" },
+        ]
+      );
+      return;
+    }
+
     if (danhSachThuoc.length === 0) {
       Alert.alert(
         "Thông báo",
@@ -399,20 +445,6 @@ export default function ThemThuoc() {
         return;
       }
 
-      if (
-        medicine.lanMoiNgay.trim() &&
-        (
-          !Number.isInteger(Number(medicine.lanMoiNgay)) ||
-          Number(medicine.lanMoiNgay) <= 0
-        )
-      ) {
-        Alert.alert(
-          "Lỗi",
-          `Số lần uống/ngày của "${medicine.tenThuoc}" không hợp lệ.`
-        );
-        return;
-      }
-
       if (medicine.gioUong.length === 0) {
         Alert.alert(
           "Lỗi",
@@ -421,52 +453,53 @@ export default function ThemThuoc() {
         return;
       }
 
-      for (const gio of medicine.gioUong) {
-        if (!(medicine.lieuDungTheoGio?.[gio] || "").trim()) {
-          Alert.alert(
-            "Lỗi",
-            `Bạn chưa nhập liều uống lúc ${gio} cho thuốc "${medicine.tenThuoc}".`
-          );
-          return;
-        }
+      if (!medicine.lieuDung.trim()) {
+        Alert.alert("Lỗi", `Bạn chưa nhập liều dùng cho thuốc "${medicine.tenThuoc}".`);
+        return;
       }
-
     }
 
     try {
       setDangLuu(true);
 
-      // Xin quyền thông báo trên điện thoại người bệnh
-      const duocCapQuyenThongBao = await xinQuyenThongBao();
+      // Xin quyền thông báo cục bộ chỉ trên điện thoại bệnh nhân
+      const duocCapQuyenThongBao = laBenhNhan
+        ? await xinQuyenThongBao()
+        : false;
       let tongBanGhi = 0;
       let tongThongBao = 0;
 
       for (const medicine of danhSachThuoc) {
+        const parsedLanMoiNgay = Number(medicine.lanMoiNgay);
+        const lanMoiNgayHopLe =
+          Number.isInteger(parsedLanMoiNgay) && parsedLanMoiNgay > 0
+            ? parsedLanMoiNgay
+            : medicine.gioUong.length;
+
         for (const gio of medicine.gioUong) {
-          const lieuDung = (medicine.lieuDungTheoGio?.[gio] || medicine.lieuDung || "").trim();
+          const lieuDung = medicine.lieuDung.trim();
 
           // Lưu lịch uống vào Backend
-          await api("/thuoc", {
+          const saved = await api("/thuoc", {
             method: "POST",
             body: JSON.stringify({
-              thongTinId: THONG_TIN_ID,
+              thongTinId,
               tenThuoc: medicine.tenThuoc.trim(),
               mauThuoc: medicine.mauSac.trim() || null,
               lieuDung,
-              lanMoiNgay: medicine.lanMoiNgay.trim()
-                ? Number(medicine.lanMoiNgay)
-                : null,
+              lanMoiNgay: lanMoiNgayHopLe,
               gioUong: gio,
             }),
           });
           tongBanGhi++;
 
           // Tạo lịch nhắc cục bộ, chỉ trên điện thoại bệnh nhân
-          if (duocCapQuyenThongBao) {
+          if (laBenhNhan && duocCapQuyenThongBao) {
             try {
               // Hủy lịch HappyCare cũ trùng tên thuốc và giờ trước khi tạo lịch mới
               await huyLichTheoTenVaGio(medicine.tenThuoc.trim(), gio);
               await datLichNhacThuoc({
+                thuocId: saved?.data?.ID ? String(saved.data.ID) : undefined,
                 tenThuoc: medicine.tenThuoc.trim(),
                 soLuong: lieuDung,
                 gio,
@@ -482,14 +515,16 @@ export default function ThemThuoc() {
 
       Alert.alert(
         "Thành công 💚",
-        duocCapQuyenThongBao
+        !laBenhNhan
+          ? `Đã lưu ${danhSachThuoc.length} thuốc và ${tongBanGhi} lịch uống cho bệnh nhân.`
+          : duocCapQuyenThongBao
           ? `Đã lưu ${danhSachThuoc.length} thuốc, ${tongBanGhi} lịch uống và tạo ${tongThongBao} lịch nhắc trên điện thoại.`
           : `Đã lưu ${danhSachThuoc.length} thuốc và ${tongBanGhi} lịch uống.\n\nBạn chưa cấp quyền thông báo nên điện thoại chưa tạo lịch nhắc uống thuốc.`
       );
 
       setDanhSachThuoc([]);
 
-      router.push("/DanhSachThuoc");
+      router.push("/(tabs)/DanhSachThuoc");
 
     } catch (error: any) {
       console.log("Lỗi lưu thuốc:", error);
@@ -570,9 +605,29 @@ export default function ThemThuoc() {
           </Text>
 
           <Text style={styles.subtitle}>
-            Quản lý thuốc và lịch uống của bạn
-            {"\n"}một cách dễ dàng cùng HappyCare.
+            {benhNhanDangChon?.HOTEN
+              ? `Đang nhập đơn thuốc cho: ${benhNhanDangChon.HOTEN}`
+              : "Quản lý thuốc và lịch uống dễ dàng cùng HappyCare."}
           </Text>
+
+          <TouchableOpacity
+            style={{
+              marginTop: 12,
+              backgroundColor: "#E0F2FE",
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              borderRadius: 999,
+            }}
+            onPress={() =>
+              docVanBan(
+                "Để thêm thuốc tự động, hãy bấm Quét tài liệu đơn thuốc hoặc Chọn ảnh từ thư viện. Bạn cũng có thể bấm Thêm thuốc thủ công, điền tên thuốc, liều lượng, chọn buổi uống rồi bấm nút Lưu thuốc ở cuối trang."
+              )
+            }
+          >
+            <Text style={{ color: "#0369A1", fontWeight: "800", fontSize: 13 }}>
+              🔊 Nghe hướng dẫn nhập đơn thuốc
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* CÀI ĐẶT GIỜ */}
@@ -752,41 +807,16 @@ export default function ThemThuoc() {
               editable={!dangLuu}
             />
 
-            {/* LIỀU DÙNG THEO TỪNG GIỜ */}
-            <Text style={styles.label}>Liều lượng từng lần uống <Text style={styles.required}>*</Text></Text>
-            <Text style={{ color: "#71877A", fontSize: 12, marginBottom: 10 }}>Chọn giờ uống bên dưới, sau đó nhập số viên hoặc ml riêng cho từng giờ.</Text>
-            {medicine.gioUong.map((gio) => (
-              <View key={`${medicine.id}-${gio}`} style={{ marginBottom: 12 }}>
-                <Text style={{ fontWeight: "700", color: "#355846", marginBottom: 6 }}>🕒 {gio}</Text>
-                <TextInput
-                  value={medicine.lieuDungTheoGio?.[gio] ?? medicine.lieuDung ?? ""}
-                  onChangeText={(value) => capNhatThuoc(medicine.id, "lieuDungTheoGio", { ...(medicine.lieuDungTheoGio || {}), [gio]: value })}
-                  style={styles.input}
-                  placeholder="Ví dụ: 1 viên, 2 viên, 5 ml"
-                  placeholderTextColor="#A3B3A9"
-                  editable={!dangLuu}
-                />
-              </View>
-            ))}
-
-            {/* SỐ LẦN */}
+            {/* LIỀU DÙNG CHUNG */}
             <Text style={styles.label}>
-              Số lần uống mỗi ngày
+              Liều lượng mỗi lần uống <Text style={styles.required}>*</Text>
             </Text>
-
             <TextInput
-              value={medicine.lanMoiNgay}
-              onChangeText={(value) =>
-                capNhatThuoc(
-                  medicine.id,
-                  "lanMoiNgay",
-                  value
-                )
-              }
+              value={medicine.lieuDung}
+              onChangeText={(value) => capNhatThuoc(medicine.id, "lieuDung", value)}
               style={styles.input}
-              placeholder="Ví dụ: 2"
-              placeholderTextColor="#A3B3A9"
-              keyboardType="numeric"
+              placeholder="Ví dụ: 1 viên, 5 ml"
+              placeholderTextColor="#8AA6C0"
               editable={!dangLuu}
             />
 
@@ -1029,7 +1059,7 @@ export default function ThemThuoc() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#F4FBF7",
+    backgroundColor: "#F2F7FC",
   },
 
   form: {
@@ -1048,7 +1078,7 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 25,
-    backgroundColor: "#DDF5E8",
+    backgroundColor: "#E5F0FF",
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 14,
@@ -1108,7 +1138,7 @@ const styles = StyleSheet.create({
 
   settingSubText: {
     fontSize: 12,
-    color: "#91A397",
+    color: "#7F9AB3",
     marginTop: 5,
   },
 
@@ -1194,13 +1224,13 @@ const styles = StyleSheet.create({
 
   sectionSubtitle: {
     fontSize: 12,
-    color: "#91A397",
+    color: "#7F9AB3",
     marginTop: 4,
   },
 
   // OCR
   ocrButton: {
-    backgroundColor: "#36966A",
+    backgroundColor: "#2675C7",
     paddingVertical: 16,
     borderRadius: 16,
     alignItems: "center",
@@ -1286,7 +1316,7 @@ const styles = StyleSheet.create({
     width: 45,
     height: 45,
     borderRadius: 15,
-    backgroundColor: "#DDF5E8",
+    backgroundColor: "#E5F0FF",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
@@ -1310,7 +1340,7 @@ const styles = StyleSheet.create({
 
   cardSubtitle: {
     fontSize: 12,
-    color: "#91A397",
+    color: "#7F9AB3",
     marginTop: 4,
   },
 
@@ -1334,7 +1364,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "800",
     marginBottom: 8,
-    color: "#456653",
+    color: "#244C72",
   },
 
   required: {
@@ -1343,16 +1373,16 @@ const styles = StyleSheet.create({
 
   input: {
     borderWidth: 1,
-    borderColor: "#E0EAE3",
+    borderColor: "#D8E5F2",
     marginBottom: 18,
     paddingHorizontal: 15,
     paddingVertical: 13,
     fontSize: 15,
     borderRadius: 15,
-    backgroundColor: "#F9FCFA",
+    backgroundColor: "#FFFFFF",
     width: "100%",
     minHeight: 50,
-    color: "#345744",
+    color: "#244C72",
   },
 
   // GHI CHÚ OCR
@@ -1426,14 +1456,14 @@ const styles = StyleSheet.create({
   },
 
   timeHint: {
-    color: "#91A397",
+    color: "#7F9AB3",
     fontSize: 11,
     marginBottom: 8,
   },
 
   noteGio: {
     fontSize: 12,
-    color: "#91A397",
+    color: "#7F9AB3",
     lineHeight: 19,
     marginBottom: 12,
   },
@@ -1464,14 +1494,14 @@ const styles = StyleSheet.create({
 
   tenBuoi: {
     fontSize: 13,
-    color: "#75877C",
+    color: "#58738E",
     fontWeight: "500",
   },
 
   gio: {
     fontSize: 21,
     fontWeight: "800",
-    color: "#355846",
+    color: "#2463A6",
     marginTop: 7,
   },
 
@@ -1493,7 +1523,7 @@ const styles = StyleSheet.create({
   },
 
   selectedTimeBox: {
-    backgroundColor: "#EAF7EF",
+    backgroundColor: "#E9F3FF",
     borderRadius: 13,
     padding: 12,
     marginTop: 14,
@@ -1508,7 +1538,7 @@ const styles = StyleSheet.create({
 
   // LƯU
   saveButton: {
-    backgroundColor: "#36966A",
+    backgroundColor: "#2675C7",
     paddingVertical: 18,
     borderRadius: 18,
     alignItems: "center",
@@ -1567,13 +1597,13 @@ const styles = StyleSheet.create({
   previewTitle: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#355846",
+    color: "#2463A6",
     textAlign: "center",
     marginBottom: 8,
   },
   previewSubtitle: {
     fontSize: 13,
-    color: "#75877C",
+    color: "#58738E",
     textAlign: "center",
     lineHeight: 20,
     marginBottom: 15,
@@ -1587,7 +1617,7 @@ const styles = StyleSheet.create({
   },
   previewUseButton: {
     width: "100%",
-    backgroundColor: "#36966A",
+    backgroundColor: "#2675C7",
     paddingVertical: 15,
     borderRadius: 14,
     alignItems: "center",
@@ -1600,7 +1630,7 @@ const styles = StyleSheet.create({
   },
   previewRetakeButton: {
     width: "100%",
-    backgroundColor: "#EAF7EF",
+    backgroundColor: "#E9F3FF",
     paddingVertical: 14,
     borderRadius: 14,
     alignItems: "center",

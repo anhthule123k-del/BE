@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "176180143028",
+    "project_id": "happycare-9696e",
+    "storage_bucket": "happycare-9696e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:176180143028:android:ce5397aef15eda164c08e1",
+        "android_client_info": {
+          "package_name": "com.anhthu11.Thu"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDwFstmP0GnXqjl8WSfU_Q5d2ErN4AQBAg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

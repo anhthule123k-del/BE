@@ -10,14 +10,16 @@ import {
   Image,
 } from "react-native";
 import { useFocusEffect } from "expo-router";
-import { api, THONG_TIN_ID } from "../../services/api";
+import { api } from "../../services/api";
+import { useAuth } from "../../services/auth";
 
 interface BaoCao {
   ID: number;
   THONGTIN_ID: number;
   THUOC_ID: number | null;
   TENTHUOC: string;
-  SOLUONG: number;
+  SOLUONG: number | null;
+  LIEUDUNG?: string | null;
   MAUTHUOC: string | null;
   GIOUONG: string;
   NGAYUONG: string;
@@ -27,19 +29,29 @@ interface BaoCao {
 }
 
 export default function ThongBao() {
+  const { benhNhanDangChon, vaiTro } = useAuth();
+  const thongTinId = benhNhanDangChon?.THONGTIN_ID;
+  const laBenhNhan = vaiTro === "BENH_NHAN";
+
   const [danhSachBaoCao, setDanhSachBaoCao] = useState<BaoCao[]>([]);
   const [dangTai, setDangTai] = useState(true);
-  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
+  const [selectedReportId, setSelectedReportId] = useState<number | null>(null);
 
   // Tải lịch sử uống thuốc
-  const loadHistory = async () => {
+  const loadHistory = useCallback(async () => {
+    if (!thongTinId) {
+      setDanhSachBaoCao([]);
+      setDangTai(false);
+      return;
+    }
+
     try {
       setDangTai(true);
 
-      const result = await api(`/bao-cao?thongTinId=${THONG_TIN_ID}`);
+      const result = await api(`/bao-cao?thongTinId=${thongTinId}`);
 
-      // Chỉ hiển thị tối đa 100 lịch sử gần nhất
-      setDanhSachBaoCao((result.data || []).slice(0, 100));
+      // Chỉ hiển thị tối đa 50 lịch sử gần nhất
+      setDanhSachBaoCao((result.data || []).slice(0, 50));
     } catch (error: any) {
       Alert.alert(
         "Lỗi",
@@ -48,12 +60,12 @@ export default function ThongBao() {
     } finally {
       setDangTai(false);
     }
-  };
+  }, [thongTinId]);
 
   useFocusEffect(
     useCallback(() => {
       loadHistory();
-    }, [])
+    }, [loadHistory])
   );
 
   // Xác nhận uống thuốc
@@ -158,8 +170,13 @@ export default function ThongBao() {
                   </Text>
 
                   <Text style={styles.message}>
-                    • Số lượng:{" "}
-                    <Text style={styles.value}>{item.SOLUONG}</Text>
+                    • Liều lượng:{" "}
+                    <Text style={styles.value}>
+                      {item.LIEUDUNG?.trim() ||
+                        (item.SOLUONG && item.SOLUONG > 0
+                          ? `${item.SOLUONG} viên`
+                          : "Chưa rõ")}
+                    </Text>
                   </Text>
 
                   <Text style={styles.message}>
@@ -204,7 +221,7 @@ export default function ThongBao() {
                       {trangThai.text}
                     </Text>
 
-                    {item.TRANGTHAI === "CHUA_UONG" && (
+                    {laBenhNhan && item.TRANGTHAI === "CHUA_UONG" && (
                       <Button
                         title="Xác nhận"
                         onPress={() => handleConfirm(item)}
@@ -215,28 +232,33 @@ export default function ThongBao() {
                       item.TRANGTHAI === "UONG_TRE") &&
                       item.ANH_XACNHAN_URL && (
                         <Button
-                          title="Xem ảnh"
+                          title={
+                            selectedReportId === item.ID
+                              ? "Ẩn ảnh"
+                              : "Xem ảnh"
+                          }
                           onPress={() =>
-                            setSelectedPhoto(item.ANH_XACNHAN_URL ?? null)
+                            setSelectedReportId((prev) =>
+                              prev === item.ID ? null : item.ID
+                            )
                           }
                         />
                       )}
                   </View>
 
                   {/* Hiển thị ảnh xác nhận */}
-                  {selectedPhoto === item.ANH_XACNHAN_URL &&
-                    selectedPhoto !== null && (
-                      <Image
-                        source={{ uri: selectedPhoto ?? "" }}
-                        style={{
-                          width: 200,
-                          height: 200,
-                          marginTop: 10,
-                          alignSelf: "center",
-                        }}
-                        resizeMode="contain"
-                      />
-                    )}
+                  {selectedReportId === item.ID && item.ANH_XACNHAN_URL && (
+                    <Image
+                      source={{ uri: item.ANH_XACNHAN_URL }}
+                      style={{
+                        width: 200,
+                        height: 200,
+                        marginTop: 10,
+                        alignSelf: "center",
+                      }}
+                      resizeMode="contain"
+                    />
+                  )}
                 </View>
               );
             })
