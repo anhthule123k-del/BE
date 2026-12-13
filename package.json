@@ -1,4 +1,5 @@
 {
+<<<<<<< HEAD
   "name": "thu",
   "main": "expo-router/entry",
   "version": "1.0.0",
@@ -60,4 +61,30 @@
     "typescript": "~6.0.3"
   },
   "private": true
+=======
+  "name": "medication-app-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend Node.js + Express + MySQL cho ứng dụng nhắc uống thuốc",
+  "main": "src/server.js",
+  "scripts": {
+    "dev": "nodemon src/server.js",
+    "start": "node src/server.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/config/db.js && node --check src/middleware/auth.middleware.js && node --check src/routes/auth.routes.js && node --check src/routes/account.routes.js && node --check src/routes/profile.routes.js && node --check src/routes/medication.routes.js && node --check src/routes/report.routes.js && node --check src/routes/donthuoc.routes.js && node --check src/routes/family.routes.js && node --check src/routes/alert.routes.js && node --check src/services/sms.service.js && node --check src/services/gemini.service.js && node --check src/services/verifyMedication.service.js && node --check src/services/notification.service.js && node --check src/services/medicationLateAlert.service.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.6.1",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.1.0",
+    "jsonwebtoken": "^9.0.3",
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0",
+    "mysql2": "^3.14.3"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.10"
+  }
+>>>>>>> 766cdf5d4e55186b0368e782da059fd3d8a35267
 }

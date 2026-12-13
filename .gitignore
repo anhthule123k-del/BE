@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
@@ -46,10 +47,22 @@ desktop.ini
 GoogleService-Info.plist
 
 # Firebase Admin private keys
+=======
+@'
+node_modules/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Firebase private credentials
+>>>>>>> 766cdf5d4e55186b0368e782da059fd3d8a35267
 firebase-admin*.json
 *firebase-adminsdk*.json
 serviceAccountKey.json
 
+<<<<<<< HEAD
 # TypeScript
 *.tsbuildinfo
 
@@ -68,3 +81,19 @@ app-example
 *.log
 *.tmp
 *.bak
+=======
+# Logs
+npm-debug.log*
+yarn-debug.log*
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temporary files
+*.tmp
+*.bak
+test-write.txt
+'@ | Set-Content Backend/medication-backend-starter/.gitignore
+>>>>>>> 766cdf5d4e55186b0368e782da059fd3d8a35267
