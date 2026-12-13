@@ -1,8 +1,7 @@
-const GEMINI_MODEL =
-  process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-console.log("Gemini đang sử dụng model:", GEMINI_MODEL);
-const GEMINI_URL =
-  `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+function getGeminiUrl() {
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+}
 
 const PROMPT = `
 Bạn là hệ thống OCR hỗ trợ đọc đơn thuốc và cung cấp thông tin
@@ -217,7 +216,7 @@ async function callGeminiWithRetry(
       }, 25000);
 
       try {
-        response = await fetch(GEMINI_URL, {
+        response = await fetch(getGeminiUrl(), {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
